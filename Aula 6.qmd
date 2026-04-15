@@ -1,0 +1,97 @@
+---
+title: "Aula 6"
+---
+
+## Carrega dados
+
+```{r}
+
+campo <- read_excel("dados_diversos.xlsx", "fungicida_campo")
+
+campo2 <- campo |>
+  mutate(trat = factor(TRAT),
+         bloco = factor (BLOCO)) |>
+  dplyr::select(trat, bloco, PROD) |>
+  rename(prod = PROD)
+
+```
+
+## Visualização dos dados
+
+```{r}
+
+campo2 |>
+  ggplot(aes(trat, prod))+
+  geom_point()+
+  ylim(1500, 6000)+
+  stat_summary()+
+  theme_classic()+
+  labs(x = "Tratamento fungicida",
+       y = "Produtividade (kg/ha)")
+
+
+```
+
+## Modelo de ANOVA
+
+```{r}
+
+m_bloco <- lm(prod ~ trat + bloco, data = campo2)
+plot(simulateResiduals(m_bloco))
+
+anova(m_bloco)
+
+medias_m_bloco <- emmeans(m_bloco, ~ trat)
+res_cld <- cld(medias_m_bloco, Letters = LETTERS)
+
+res_cld |>
+  ggplot(aes(trat, emmean))+
+  geom_jitter(width = 0.05, alpha = 0.5)+
+  ylim(2000, 6000)+
+  stat_summary()+
+  theme_classic()+
+  labs(x = "Tratamento Fungicida",
+       y = "Produtividade (kg/ha)")
+
+
+```
+
+## Carregar dados
+
+```{r}
+
+mofo <- read_excel("dados_diversos.xlsx", "mofo")
+
+library(ggthemes)
+
+## Visualizar
+mofo |>
+  ggplot(aes(inc, scl))+ ##ou ggplot(aes(inc, yld))+
+  geom_point()+
+  geom_smooth(method = "lm", se = F)+
+  facet_wrap(~ study)
+
+mofo |>
+  ggplot(aes(inc, scl, color = factor(study)))+ ##ou ggplot(aes(inc, yld))+
+  geom_point()+
+  geom_smooth(method = "lm", se = F)+
+  scale_color_colorblind()
+
+# coeficiente
+cor(mofo$inc, mofo$yld, method = "pearson")
+
+mofo2 <- mofo |>
+  group_by(study) |>
+  summarise(correlacao = cor(inc, yld))
+
+summary(mofo2)
+
+cor.test(mofo$inc, mofo$yld)
+
+hist(mofo$yld)
+hist(mofo$inc)
+hist(mofo$scl)
+
+
+
+```
