@@ -1,0 +1,282 @@
+---
+title: "Aula 7"
+format: html
+editor: visual
+editor_options: 
+  chunk_output_type: console
+---
+
+## Carregar o conjunto de dados
+
+```{r}
+library(readxl)
+library(tidyverse)
+
+
+milho <- read_excel("dados_diversos.xlsx", "milho")
+milho
+
+milho |>
+  ggplot(aes(hybrid, index, color = method))+
+  geom_point(position = position_dodge(width = 0.5))+
+  theme_classic()
+
+
+milho |>
+  ggplot(aes(hybrid, yield, color = method))+
+  geom_point(position = position_dodge(width = 0.5))+
+  theme_classic()
+
+```
+
+## Modelo de ANOVA
+
+```{r}
+
+# Modelo para a variável 'yield'
+modelo_yield <- aov(yield ~ hybrid * method + Error(block/hybrid), data = milho)
+
+summary(modelo_yield)  # Para visualizar o quadro da ANOVA
+
+
+# Modelo para a variável 'index'
+modelo_index <- aov(index ~ hybrid * method + Error(block/hybrid), data = milho)
+
+summary(modelo_index)
+
+residuos <- residuals(modelo_index$Within)
+residuos
+shapiro.test(residuos)
+
+library(car)
+leveneTest(index ~ hybrid * method, data = milho)
+
+library(lme4)
+library(lmerTest)
+
+modelo_misto <- lmer(index ~ hybrid * method + (1|block)+
+  (1|block:hybrid), data =  milho)
+anova(modelo_misto)
+summary(modelo_misto)
+
+library(DHARMa)
+plot(simulateResiduals(modelo_misto))
+
+library(emmeans)
+medias_misto <- emmeans(modelo_misto, ~ method | hybrid)
+medias_misto <- emmeans(modelo_misto, ~ hybrid | method)
+medias_misto
+library(multcomp)
+cld(medias_misto, Letters = LETTERS)
+
+#| echo: false
+#| warning: false
+#| message: false
+
+library(emmeans)
+library(multcomp)
+library(dplyr)
+library(tidyr)
+library(knitr)
+
+# 1. Gerando as médias e o teste
+medias_misto <- emmeans(modelo_misto, ~ hybrid | method)
+resultado_cld <- cld(medias_misto, Letters = LETTERS)
+
+# 2. Manipulação dos dados
+tabela_final <- as.data.frame(resultado_cld) |>
+  mutate(
+    emmean = round(emmean, 1),
+    .group = trimws(.group), 
+    valor_formatado = paste(emmean, .group)
+  ) |>
+  dplyr::select(hybrid, method, valor_formatado) |>
+  pivot_wider(
+    names_from = method,
+    values_from = valor_formatado
+  )
+
+# 3. Gerando a tabela FORÇANDO o formato Markdown
+kable(
+  tabela_final,
+  format = "markdown", # <-- Esta é a linha mágica que força o formato
+  col.names = c("Híbrido", "Método Pin", "Método Silk"),
+  align = c("l", "c", "c")
+)
+
+
+
+
+#| echo: false
+#| warning: false
+#| message: false
+
+# Carregando os pacotes necessários
+library(emmeans)
+library(multcomp)
+library(dplyr)
+library(tidyr)
+library(knitr)
+
+# 1. Letras MINÚSCULAS: Comparando híbridos dentro de cada método (Colunas)
+medias_colunas <- emmeans(modelo_misto, ~ hybrid | method)
+cld_colunas <- cld(medias_colunas, Letters = letters) |>
+  as.data.frame() |>
+  mutate(letra_min = trimws(.group)) |> # Limpa espaços extras da letra
+  dplyr::select(hybrid, method, emmean, letra_min)
+
+# 2. Letras MAIÚSCULAS: Comparando métodos dentro de cada híbrido (Linhas)
+medias_linhas <- emmeans(modelo_misto, ~ method | hybrid)
+cld_linhas <- cld(medias_linhas, Letters = LETTERS) |>
+  as.data.frame() |>
+  mutate(letra_mai = trimws(.group)) |> # Limpa espaços extras da letra
+  dplyr::select(hybrid, method, letra_mai)
+
+# 3. Juntando os dados e montando a estrutura da tabela
+tabela_final <- cld_colunas |>
+  # Junta a tabela de letras minúsculas com a de maiúsculas
+  left_join(cld_linhas, by = c("hybrid", "method")) |>
+  # Formata o texto final unindo a média arredondada com as duas letras
+  mutate(
+    emmean = round(emmean, 1),
+    valor_formatado = paste(emmean, letra_min, letra_mai)
+  ) |>
+  # Mantém apenas as colunas de interesse
+  dplyr::select(hybrid, method, valor_formatado) |>
+  # Gira a tabela: transforma "pin" e "silk" em colunas
+  pivot_wider(
+    names_from = method,
+    values_from = valor_formatado
+  )
+
+# 4. Renderizando a tabela forçando o formato Markdown para o Quarto
+kable(
+  tabela_final,
+  format = "markdown",
+  col.names = c("Híbrido", "Método Pin", "Método Silk"),
+  align = c("l", "c", "c")
+)
+
+#| echo: false
+#| warning: false
+#| message: false
+#| results: asis
+
+# Carregando os pacotes necessários
+library(emmeans)
+library(multcomp)
+library(dplyr)
+library(tidyr)
+library(knitr)
+
+# 1. Letras MINÚSCULAS: Comparando híbridos dentro de cada método (Colunas)
+medias_colunas <- emmeans(modelo_misto, ~ hybrid | method)
+cld_colunas <- cld(medias_colunas, Letters = letters) |>
+  as.data.frame() |>
+  mutate(letra_min = trimws(.group)) |> 
+  dplyr::select(hybrid, method, emmean, letra_min)
+
+# 2. Letras MAIÚSCULAS: Comparando métodos dentro de cada híbrido (Linhas)
+medias_linhas <- emmeans(modelo_misto, ~ method | hybrid)
+cld_linhas <- cld(medias_linhas, Letters = LETTERS) |>
+  as.data.frame() |>
+  mutate(letra_mai = trimws(.group)) |> 
+  dplyr::select(hybrid, method, letra_mai)
+
+# 3. Juntando os dados e montando a estrutura da tabela
+tabela_final <- cld_colunas |>
+  left_join(cld_linhas, by = c("hybrid", "method")) |>
+  mutate(
+    emmean = round(emmean, 1),
+    valor_formatado = paste(emmean, letra_min, letra_mai)
+  ) |>
+  dplyr::select(hybrid, method, valor_formatado) |>
+  pivot_wider(
+    names_from = method,
+    values_from = valor_formatado
+  )
+
+# 4. Imprimindo a tabela formatada
+print(
+  kable(
+    tabela_final,
+    format = "markdown",
+    col.names = c("Híbrido", "Método Pin", "Método Silk"),
+    align = c("l", "c", "c")
+  )
+)
+
+# 5. Imprimindo a nota explicativa das letras logo abaixo da tabela
+cat("\n> *Nota: Médias seguidas por letras iguais, minúsculas nas colunas (comparação de híbridos dentro de um mesmo método) e maiúsculas nas linhas (comparação de métodos dentro de um mesmo híbrido), não diferem entre si pelo teste de Tukey ao nível de 5% de significância.*\n")
+
+
+
+#| warning: false
+#| message: false
+
+# Carregando os pacotes necessários
+library(ggplot2)
+library(emmeans)
+library(multcomp)
+library(dplyr)
+
+# 1. Preparando os dados com as médias, limites de confiança e letras MINÚSCULAS (Colunas)
+medias_colunas <- emmeans(modelo_misto, ~ hybrid | method)
+dados_grafico <- cld(medias_colunas, Letters = letters) |>
+  as.data.frame() |>
+  mutate(letra_min = trimws(.group)) |>
+  dplyr::select(hybrid, method, emmean, lower.CL, upper.CL, letra_min)
+
+# 2. Puxando as letras MAIÚSCULAS (Linhas) para adicionar aos dados
+medias_linhas <- emmeans(modelo_misto, ~ method | hybrid)
+letras_linhas <- cld(medias_linhas, Letters = LETTERS) |>
+  as.data.frame() |>
+  mutate(letra_mai = trimws(.group)) |>
+  dplyr::select(hybrid, method, letra_mai)
+
+# 3. Juntando tudo em um único banco de dados para o gráfico
+dados_grafico <- dados_grafico |>
+  left_join(letras_linhas, by = c("hybrid", "method")) |>
+  mutate(
+    # Junta as duas letras com um espaço no meio (ex: "a A")
+    letras_finais = paste(letra_min, letra_mai) 
+  )
+
+# 4. Gerando o Gráfico Padrão Publicação
+ggplot(dados_grafico, aes(x = hybrid, y = emmean, fill = method)) +
+  # Adiciona as barras
+  geom_col(position = position_dodge(width = 0.8), width = 0.7, color = "black") +
+  
+  # Adiciona as barras de erro (Intervalo de Confiança 95%)
+  geom_errorbar(aes(ymin = lower.CL, ymax = upper.CL), 
+                position = position_dodge(width = 0.8), 
+                width = 0.2, linewidth = 0.7) +
+  
+  # Adiciona as letras de significância acima das barras de erro
+  # O "+ 2" no eixo Y serve para a letra não ficar colada na barra de erro
+  geom_text(aes(label = letras_finais, y = upper.CL + 2), 
+            position = position_dodge(width = 0.8), 
+            vjust = 0, size = 4) +
+  
+  # Define cores agradáveis e os nomes da legenda
+  scale_fill_manual(values = c("pin" = "#E69F00", "silk" = "#56B4E9"),
+                    labels = c("Pin", "Silk")) +
+  
+  # Ajusta os títulos dos eixos
+  labs(
+    x = "Híbridos de Milho",
+    y = "Média de Produtividade (Yield)",
+    fill = "Método:"
+  ) +
+  
+  # Aplica um tema limpo (fundo branco, sem grades)
+  theme_classic() +
+  
+  # Ajustes finos de estética
+  theme(
+    legend.position = "top", # Legenda no topo
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 11), # Inclina os nomes dos híbridos
+    axis.text.y = element_text(size = 11),
+    axis.title = element_text(size = 12, face = "bold")
+  )
+```

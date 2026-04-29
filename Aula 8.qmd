@@ -1,0 +1,155 @@
+---
+title: "Aula 8"
+format: html
+editor: visual
+editor_options: 
+  chunk_output_type: console
+---
+
+## Quarto
+
+```{r}
+library(tidyverse)
+library(readxl)
+
+x <- seq(0, 150, by = 25)
+y <- c(8.6, 8.9, 9.5, 9.9, 10, 10.2, 10.5)
+df <- data.frame(x = x, y = y)
+
+library(ggplot2)
+ggplot(df, aes(x, y)) +
+  geom_point(size = 4, color = "red") +
+  geom_smooth(se = FALSE, method = "lm") +
+  scale_x_continuous(breaks = x) +
+  labs(x = "Dose de N (kg/ha)",
+       y = "Rendimento de grãos (t/ha)")
+
+
+#ajustar modelo de regressão linear
+m1 <- lm(y ~ x, data =df)
+x = 55
+y = 8.714 + 0.0125*x
+y <- m1$coefficients[1] + m1$coefficients[2]*x
+y
+
+
+# coeficientes
+summary(m1)
+ 
+ 
+# valores preditos
+pred <- 
+  df |>
+  mutate(predito = predict(m1),
+         residual = y - predito)
+pred
+summary(m1)
+  
+library(rio)
+url <- "https://bit.ly/df_biostat"
+df_reg <- import(url, sheet = "REG_DEL_DATA", setclass = "tbl")
+df_reg |>
+  ggplot(aes(DOSEN, RG))+
+  geom_point()+
+  geom_smooth(se = FALSE, method ="lm")+
+  annotate(geom = "text",
+           x = 35,
+           y = 10.5,
+           label = "y = 8.43 + 0.02442*x")
+
+m2 <- lm(RG ~ DOSEN, data = df_reg)
+anova(m2)  
+summary(m2)
+
+DOSEN <- c(0, 50, 100, 150, 200, 250)
+RG <- c(7.1, 7.3, 7.66, 7.71, 7.62, 7.6)  
+df2 <- data.frame(DOSEN = DOSEN, RG = RG)
+
+df2 |>
+  ggplot(aes(DOSEN, RG))+
+  geom_point()+
+  geom_smooth(method = "lm", se = F, 
+              formula = y ~ poly(x, 2))+
+  geom_vline(xintercept = dose_max)
+
+m3 <- lm(RG ~ DOSEN, data = df2)
+summary(m3)
+
+m4 <- lm(RG ~ poly(DOSEN, 2, raw = TRUE), data = df2)
+summary(m4)
+
+# calculando a dose máxima
+coef(m4)[1]
+b <- coef(m4)[2]
+a <- coef(m4)[3]
+
+dose_max <- -b / (2 * a)
+dose_max
+
+
+
+```
+
+##
+
+```{r}
+library(readxl)
+
+estande <- read_excel("dados_diversos.xlsx", "estande")
+estande
+
+estande |>
+  ggplot(aes(trat, nplants, group = exp))+ 
+  geom_point(color = "gray")+
+  geom_abline(intercept = 69.74, slope = -0.56,
+              linewidth = 2, color = "black")+
+  geom_smooth(method = "lm", se = F, color = "gray")+
+  theme(legend.position = "bottom")+
+    theme_classic()+
+  labs(x = "Incidência de fungo na semente (%)",
+       y = "Estande (n. de plantas)")
+  
+exp1 <- estande |>
+  filter(exp == 1)
+exp1
+m1 <- lm(nplants ~ trat + bloco, data = exp1)
+anova(m1)
+summary(m1)
+
+library(DHARMa)
+m11 <- lm(sqrt(nplants) ~ trat + bloco, data = exp1)
+anova(m11)
+summary(m11)
+plot(simulateResiduals(m11))
+
+exp2 <- estande |>
+  filter(exp == 2)
+exp2
+m2 <- lm(sqrt(nplants) ~ trat + bloco, data = exp2)
+anova(m2)
+summary(m2)
+plot(simulateResiduals(m2))
+
+exp3 <- estande |>
+  filter(exp == 3)
+exp3
+m3 <- lm(sqrt(nplants) ~ trat + bloco, data = exp3)
+anova(m3)
+summary(m3)
+plot(simulateResiduals(m3))
+
+
+library(lme4)
+library(car)
+m_mix <- lmer(nplants ~trat + (1 | exp / bloco), data = estande)
+summary(m_mix)
+anova(m_mix)
+Anova(m_mix)
+plot(simulateResiduals(m_mix))
+a <- coef(m_mix)[1]
+
+
+
+
+```
+
